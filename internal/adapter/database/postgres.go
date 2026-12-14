@@ -7,6 +7,11 @@ import (
 	"time"
 
 	"idac-haruka-bot/internal/config"
+
+	// Registers the "postgres" driver with database/sql via its init(). Imported
+	// here (rather than relying on a repository import) so the driver is available
+	// wherever a connection is opened.
+	_ "github.com/lib/pq"
 )
 
 type Database interface{}
