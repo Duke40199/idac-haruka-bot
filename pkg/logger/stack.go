@@ -47,8 +47,8 @@ func getCaller(skip int) string {
 // "source" field stable and readable regardless of where the binary was built
 // (local machine vs. CI/container). Example:
 //
-//	/Users/me/go/src/idac-haruka-bot/internal/domain/service/x.go
-//	=> internal/domain/service/x.go
+//	/Users/me/go/src/idac-haruka-bot/internal/adapter/discord/x.go
+//	=> internal/adapter/discord/x.go
 func relativeSource(file string) string {
 	for _, root := range []string{"/internal/", "/cmd/", "/pkg/"} {
 		if i := strings.Index(file, root); i >= 0 {

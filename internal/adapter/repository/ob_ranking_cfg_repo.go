@@ -18,7 +18,7 @@ type OBRankingCfgRepository struct {
 	tableName string
 }
 
-// NewOBRankingCfgRepository returns the struct that satisfies AliasRepository
+// NewOBRankingCfgRepository returns the struct that satisfies OBRankingCfgRepository
 func NewOBRankingCfgRepository(db *sql.DB, tables config.DatabaseTablesConfig) port.OBRankingCfgRepository {
 	return &OBRankingCfgRepository{
 		DB:        db,
@@ -26,7 +26,6 @@ func NewOBRankingCfgRepository(db *sql.DB, tables config.DatabaseTablesConfig) p
 	}
 }
 
-// GetByAliasKey fetches alias from DB
 func (o *OBRankingCfgRepository) GetBySegaID(ctx context.Context, key string) (*entity.OBRankingCfg, error) {
 	// Explicit columns matching the scan below (id, sega_id, name). Using SELECT *
 	// returned all 4 columns while Scan only consumed 3, erroring on every call.

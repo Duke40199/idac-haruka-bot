@@ -37,7 +37,7 @@ func (r *CfsStateRepo) GetLatestCfsState(ctx context.Context) (*entity.CfsState,
 }
 
 func (r *CfsStateRepo) CreateCfsState(ctx context.Context, discordID, content string) (int64, error) {
-	// Let databaseQL automatically generate the next `id` using SERIAL,
+	// Let the database automatically generate the next `id` using SERIAL,
 	// and then immediately return that new `id` back to us.
 	query := fmt.Sprintf(`
 		INSERT INTO %s (discord_id, content, created_at)

@@ -15,7 +15,7 @@ import (
 )
 
 // commandTimeout bounds how long a single slash-command handler may run before its
-// context is cancelled, so a slow upstream (Sega/AllNet/DB) can't keep the handler
+// context is cancelled, so a slow upstream (DB/HTTP) can't keep the handler
 // goroutine and its connections alive indefinitely. It stays well under Discord's
 // 15-minute deferred-response window.
 const commandTimeout = 30 * time.Second
@@ -23,7 +23,7 @@ const commandTimeout = 30 * time.Second
 // CommandContext carries everything a slash-command handler needs for a single
 // interaction and owns the reply channel back to Discord. By the time a handler
 // receives it, dispatch has already sent the deferred acknowledgement, so
-// handlers only produce final content (via Edit / SendPages) or return an error.
+// handlers only produce final content (via Edit) or return an error.
 type CommandContext struct {
 	Ctx         context.Context
 	Session     *discordgo.Session
@@ -55,9 +55,9 @@ func (h *Handler) dispatch(i *discordgo.InteractionCreate, optMap map[string]str
 	h.dispatchWith(i, optMap, specInput, false, fn)
 }
 
-// dispatchPrivate is like dispatch but the deferred reply (and every edit of it)
+// dispatchEphemeral is like dispatch but the deferred reply (and every edit of it)
 // is only visible to the invoking user.
-func (h *Handler) dispatchPrivate(i *discordgo.InteractionCreate, optMap map[string]string, specInput string, fn CommandFunc) {
+func (h *Handler) dispatchEphemeral(i *discordgo.InteractionCreate, optMap map[string]string, specInput string, fn CommandFunc) {
 	h.dispatchWith(i, optMap, specInput, true, fn)
 }
 
@@ -111,18 +111,6 @@ func (cc *CommandContext) Edit(content string) error {
 		Content: &content,
 	})
 	return err
-}
-
-// SendPages hands the rendered pages to the pagination helper, which edits the
-// deferred response and wires up navigation buttons.
-func (cc *CommandContext) SendPages(pages []string) {
-	cc.h.SendPagination(cc.Ctx, cc.Interaction, pages)
-}
-
-// SendPagesWithThumbnail paginates like SendPages but renders each page as an embed
-// carrying the given thumbnail image.
-func (cc *CommandContext) SendPagesWithThumbnail(pages []string, thumbnailURL string) {
-	cc.h.SendPaginationWithThumbnail(cc.Ctx, cc.Interaction, pages, thumbnailURL)
 }
 
 // replyError edits the deferred response with a user-facing error message.

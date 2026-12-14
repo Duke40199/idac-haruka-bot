@@ -2,8 +2,8 @@
 // logs emitted during a single unit of work can be grouped together.
 //
 // Unlike an HTTP service there is no request middleware here: this bot's units of
-// work are Discord interactions and scheduled sync runs, so callers start a trace
-// at each entry point with NewContext (or WithTraceID when an ID already exists).
+// work are Discord interactions and scheduled runs, so callers start a trace at
+// each entry point with NewContext (or WithTraceID when an ID already exists).
 package tracer
 
 import (

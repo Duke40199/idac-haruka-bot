@@ -24,7 +24,7 @@ const (
 // prettyHandler is a slog.Handler that writes compact, colored, human-readable
 // lines for local development, e.g.:
 //
-//	14:22:07.141 INFO  starting OBMeta sync  trace_id=808de797 source=main.go:107
+//	14:22:07.141 INFO  registering commands  trace_id=808de797 source=main.go:60
 //
 // It colors the level, dims the timestamp and attributes, shortens the "source"
 // path to file:line, and omits empty-string attributes (e.g. an unset trace_id)

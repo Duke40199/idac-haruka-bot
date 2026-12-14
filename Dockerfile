@@ -5,17 +5,6 @@
 FROM golang:1.25-bookworm AS build
 WORKDIR /src
 
-# NOTE: go.mod currently pins github.com/Duke40199/sega-idac-client via a local
-# `replace => ../sega-idac-client`, which lives OUTSIDE this build context. A plain
-# `docker build .` from the repo root cannot see it, so one of these must hold at
-# build time:
-#   (a) Go-live path (preferred): publish/tag sega-idac-client, drop the replace
-#       (see go.mod), then this Dockerfile builds unchanged; or
-#   (b) build with the parent directory as context so the sibling checkout is
-#       available, e.g. from go/src:
-#         docker build -f idac-haruka-bot/Dockerfile -t haruka .
-#       and adjust the COPY paths below accordingly.
-
 # Cache deps first.
 COPY go.mod go.sum ./
 RUN go mod download
