@@ -65,7 +65,7 @@ func (r *RankingCfgRepository) GetListPlayerGradeCfg(ctx context.Context) ([]*en
 	return listCfg, rows.Err()
 }
 
-// GetPlayerGradeBySegaIDs fetches player grade cfg by sega IDs from DB
+// GetListPlayerGradeCfg fetches player grade cfg from DB
 func (r *RankingCfgRepository) GetPlayerGradeBySegaIDs(ctx context.Context, gradeSegaID, gradeNumSegaID string) ([]*entity.PlayerGradeCfg, error) {
 	query := fmt.Sprintf(`SELECT id, type, name, sega_id, emoji FROM %s WHERE sega_id IN ($1, $2)`, r.tableName)
 	rows, err := r.DB.QueryContext(ctx, query, gradeSegaID, gradeNumSegaID)

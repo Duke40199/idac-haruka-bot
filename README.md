@@ -1,13 +1,21 @@
 # idac-haruka-bot (Haruka)
 
-A minimal Discord bot scaffold for Initial D The Arcade (IDAC), structured on
-Clean / Hexagonal Architecture. This is a reusable skeleton: it ships `/status`
-and an owner-gated `/idac player-alias` command, with the wiring (config, Postgres,
-Discord session, slash-command dispatch lifecycle, logger, tracer) in place to grow
-new features.
+A lean Discord **background-refresh worker** for Initial D The Arcade (IDAC),
+structured on Clean / Hexagonal Architecture. It runs two scheduled Online Battle
+(OB) data refreshers that crawl SEGA and post results to Discord channels, plus a
+minimal command surface (`/status` and an owner-gated `/idac player-alias`).
 
-> The full `/idac` command surface (time-attack, rankings, OB meta, etc.) now lives
-> in [`idac-himawari-bot`](../idac-himawari-bot). Haruka is kept as a clean scaffold.
+Background workers (goroutines in `cmd/haruka/main.go`):
+- **7.a — OB Car Meta sync** (`MetaSyncService`): crawls most-used OB cars and posts
+  to `DISCORD_OB_META_CARS_CHANNEL_ID`.
+- **7.b — OB Active Players sync** (`ActivePlayerSyncService`): crawls active OB
+  players and posts to `DISCORD_OB_ACTIVE_PLAYERS_CHANNEL_ID`.
+
+Both honor configurable downtime windows (`OB_*` env vars) and reach SEGA directly
+over HTTP via the `sega_idac` client — no gRPC / `sega-idac-client` dependency.
+
+> The full `/idac` slash-command surface (time-attack, rankings, OB meta, etc.) lives
+> in [`idac-himawari-bot`](../idac-himawari-bot); Haruka focuses on the OB refreshers.
 
 ## Getting Started
 ```sh

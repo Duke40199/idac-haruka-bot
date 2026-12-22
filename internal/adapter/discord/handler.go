@@ -24,10 +24,10 @@ type Handler struct {
 	RankingCfgRepo     port.RankingCfgRepository
 	CarRepo            port.CarRepository
 	TATimeMetadataRepo port.TATimeMetadataRepository
-	CfsStateRepo       port.CfsStateRepository
 	AreaRepo           port.AreaRepository
 	AreaMetadataRepo   port.IDACAreaMetadataRepository
 	StoreLocationRepo  port.AllNetStoreLocationsRepository
+	OBChannelCfgRepo   port.OBChannelConfigRepository
 }
 
 // NewHandler creates our controller.
@@ -40,10 +40,10 @@ func NewHandler(
 	rankingCfgRepo port.RankingCfgRepository,
 	carRepo port.CarRepository,
 	taTimeMetadataRepo port.TATimeMetadataRepository,
-	cfsStateRepo port.CfsStateRepository,
 	areaRepo port.AreaRepository,
 	areaMetadataRepo port.IDACAreaMetadataRepository,
 	storeLocationRepo port.AllNetStoreLocationsRepository,
+	obChannelCfgRepo port.OBChannelConfigRepository,
 ) *Handler {
 	return &Handler{
 		Session:            s,
@@ -53,10 +53,10 @@ func NewHandler(
 		RankingCfgRepo:     rankingCfgRepo,
 		CarRepo:            carRepo,
 		TATimeMetadataRepo: taTimeMetadataRepo,
-		CfsStateRepo:       cfsStateRepo,
 		AreaRepo:           areaRepo,
 		AreaMetadataRepo:   areaMetadataRepo,
 		StoreLocationRepo:  storeLocationRepo,
+		OBChannelCfgRepo:   obChannelCfgRepo,
 	}
 }
 
@@ -85,6 +85,28 @@ func (h *Handler) IsRequestFromOwner(s *discordgo.Session, i *discordgo.Interact
 			Files: []*discordgo.File{
 				{Name: "unauthorized.gif", Reader: bytes.NewReader(unauthorizedGif)},
 			},
+		},
+	})
+	return false
+}
+
+// IsRequestFromAdmin reports whether the invoking member is a server admin,
+// i.e. holds the "Manage Server" (ManageGuild) permission in the guild where the
+// command was used. Discord pre-computes the member's permissions on the
+// interaction, so no extra API call is needed. If NOT, it sends an ephemeral
+// rejection and returns false. Used to gate per-server config commands that any
+// server's own admins (not just the bot owner) may run.
+func (h *Handler) IsRequestFromAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) bool {
+	// Guild-only: a nil Member means the command was used in DMs.
+	if i.Member != nil && i.GuildID != "" &&
+		i.Member.Permissions&discordgo.PermissionManageServer != 0 {
+		return true
+	}
+	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{
+			Content: "This command requires the **Manage Server** permission and must be used in a server.",
+			Flags:   discordgo.MessageFlagsEphemeral,
 		},
 	})
 	return false

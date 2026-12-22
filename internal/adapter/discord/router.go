@@ -8,6 +8,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"idac-haruka-bot/internal/domain/entity"
 	"idac-haruka-bot/pkg/logger"
 )
 
@@ -34,6 +35,7 @@ const (
 
 	CommandNameIDAC            CommandName = "idac"
 	CommandNameIDACPlayerAlias CommandName = "player-alias"
+	CommandNameIDACChannel     CommandName = "set-channel"
 )
 
 func (h *Handler) RegisterCommands() error {
@@ -45,6 +47,12 @@ func (h *Handler) RegisterCommands() error {
 	}
 	botID := u.ID
 
+	// Channels a feed may be bound to: regular text + announcement channels.
+	feedChannelTypes := []discordgo.ChannelType{
+		discordgo.ChannelTypeGuildText,
+		discordgo.ChannelTypeGuildNews,
+	}
+
 	// 2. Define All Commands
 	commands := []*discordgo.ApplicationCommand{
 		// --- IDAC Complex Command ---
@@ -52,7 +60,7 @@ func (h *Handler) RegisterCommands() error {
 			Name:        string(CommandNameIDAC),
 			Description: "Commands related to the game Initial D The Arcade",
 			Options: []*discordgo.ApplicationCommandOption{
-				// Player Alias
+				// Player Alias (owner-only)
 				{
 					Name:        string(CommandNameIDACPlayerAlias),
 					Description: "Manage Player Aliases",
@@ -112,6 +120,42 @@ func (h *Handler) RegisterCommands() error {
 						},
 					},
 				},
+				// Set Channel (server-admin only): bind an OB auto-refresh feed to a channel.
+				{
+					Name:        string(CommandNameIDACChannel),
+					Description: "Set the channel that receives an Online Battle auto-refresh feed",
+					Type:        discordgo.ApplicationCommandOptionSubCommandGroup,
+					Options: []*discordgo.ApplicationCommandOption{
+						{
+							Name:        "online-battle-status",
+							Description: "Channel for Online Battle active-player status updates",
+							Type:        discordgo.ApplicationCommandOptionSubCommand,
+							Options: []*discordgo.ApplicationCommandOption{
+								{
+									Type:         discordgo.ApplicationCommandOptionChannel,
+									Name:         "channel",
+									Description:  "The channel to post updates to",
+									Required:     true,
+									ChannelTypes: feedChannelTypes,
+								},
+							},
+						},
+						{
+							Name:        "online-battle-popular-cars",
+							Description: "Channel for Online Battle popular car updates",
+							Type:        discordgo.ApplicationCommandOptionSubCommand,
+							Options: []*discordgo.ApplicationCommandOption{
+								{
+									Type:         discordgo.ApplicationCommandOptionChannel,
+									Name:         "channel",
+									Description:  "The channel to post updates to",
+									Required:     true,
+									ChannelTypes: feedChannelTypes,
+								},
+							},
+						},
+					},
+				},
 			},
 		},
 		// --- Simple Commands ---
@@ -140,7 +184,7 @@ func (h *Handler) RegisterCommands() error {
 	return err
 }
 
-// routeIdacCommand routes subcommands for /idac
+// routeIdacCommand routes subcommand groups for /idac.
 func (h *Handler) routeIdacCommand(i *discordgo.InteractionCreate) {
 	options := i.ApplicationCommandData().Options
 	if len(options) == 0 {
@@ -148,16 +192,21 @@ func (h *Handler) routeIdacCommand(i *discordgo.InteractionCreate) {
 	}
 	rootOption := options[0]
 
-	// --- HANDLE SUBCOMMAND GROUPS ("player-alias") ---
-	if rootOption.Type == discordgo.ApplicationCommandOptionSubCommandGroup {
-		// Owner Check
+	if rootOption.Type != discordgo.ApplicationCommandOptionSubCommandGroup {
+		return
+	}
+	if len(rootOption.Options) == 0 {
+		return
+	}
+	subCmd := rootOption.Options[0]
+
+	switch CommandName(rootOption.Name) {
+	case CommandNameIDACPlayerAlias:
+		// Owner-gated.
 		if !h.IsRequestFromOwner(h.Session, i) {
 			return
 		}
-		subCmd := rootOption.Options[0]
 		optMap := make(map[string]string)
-
-		// Extract options for alias
 		for _, opt := range subCmd.Options {
 			if opt.Type == discordgo.ApplicationCommandOptionUser {
 				optMap["user"] = opt.UserValue(h.Session).ID
@@ -165,14 +214,31 @@ func (h *Handler) routeIdacCommand(i *discordgo.InteractionCreate) {
 				optMap[opt.Name] = opt.StringValue()
 			}
 		}
-		if CommandName(rootOption.Name) == CommandNameIDACPlayerAlias {
-			switch subCmd.Name {
-			case "set":
-				h.HandleSetPlayerAlias(i, optMap["user"], optMap)
-			case "set-custom":
-				h.HandleSetPlayerAlias(i, optMap["tag"], optMap)
+		switch subCmd.Name {
+		case "set":
+			h.HandleSetPlayerAlias(i, optMap["user"], optMap)
+		case "set-custom":
+			h.HandleSetPlayerAlias(i, optMap["tag"], optMap)
+		}
+
+	case CommandNameIDACChannel:
+		// Server-admin gated (Manage Server).
+		if !h.IsRequestFromAdmin(h.Session, i) {
+			return
+		}
+		var channelID string
+		for _, opt := range subCmd.Options {
+			if opt.Name == "channel" && opt.Type == discordgo.ApplicationCommandOptionChannel {
+				// Pass nil: we only need the ID, which comes from the option value
+				// without an extra API/state lookup.
+				channelID = opt.ChannelValue(nil).ID
 			}
 		}
-		return
+		switch subCmd.Name {
+		case "online-battle-status":
+			h.HandleSetOBChannel(i, entity.OBChannelStatus, channelID)
+		case "online-battle-popular-cars":
+			h.HandleSetOBChannel(i, entity.OBChannelPopularCars, channelID)
+		}
 	}
 }
