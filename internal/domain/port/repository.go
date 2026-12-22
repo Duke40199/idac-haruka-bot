@@ -1,6 +1,3 @@
-// Package port defines the interfaces (ports) through which the domain talks to
-// adapters: repositories, notifiers, external clients. Adapters implement these
-// interfaces and the domain depends only on them.
 package port
 
 import (
@@ -51,11 +48,27 @@ type TATimeMetadataRepository interface {
 	GetByCourseID(ctx context.Context, courseID string) ([]*entity.TimeAttackRankingMetadata, error)
 }
 
-type CfsStateRepository interface {
-	GetLatestCfsState(ctx context.Context) (*entity.CfsState, error)
-	CreateCfsState(ctx context.Context, discordID, content string) (int64, error)
-}
-
 type AllNetStoreLocationsRepository interface {
 	BulkUpsertStoreLocation(ctx context.Context, stores []entity.StoreLocation) error
+}
+
+// OBChannelConfigRepository persists which Discord channel receives each Online
+// Battle auto-refresh feed, per server.
+type OBChannelConfigRepository interface {
+	// SetOBChannel upserts the channel for (serverID, channelType), keyed on that
+	// pair so each feed keeps its own channel per server.
+	SetOBChannel(ctx context.Context, serverID, channelID string, channelType entity.OBChannelType) error
+	// GetOBChannel returns the configured channel for (serverID, channelType).
+	// The bool is false when none is configured.
+	GetOBChannel(ctx context.Context, serverID string, channelType entity.OBChannelType) (entity.OBChannelConfig, bool, error)
+	// ListChannelIDsByType returns the configured channel IDs for the given feed
+	// across all servers, so a sync can fan out to every subscribed channel.
+	ListChannelIDsByType(ctx context.Context, channelType entity.OBChannelType) ([]string, error)
+}
+
+// CommandGuideRepository defines how we read authored command help guides.
+// GetByCommandKey returns (nil, nil) when no enabled guide matches the key.
+type CommandGuideRepository interface {
+	GetByCommandKey(ctx context.Context, commandKey string) (*entity.CommandGuide, error)
+	ListEnabled(ctx context.Context) ([]entity.CommandGuide, error)
 }

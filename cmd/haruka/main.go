@@ -10,11 +10,14 @@ import (
 	"syscall"
 	"time"
 
+	"idac-haruka-bot/internal/adapter/client/sega_idac"
 	"idac-haruka-bot/internal/adapter/database"
 	discord_handler "idac-haruka-bot/internal/adapter/discord"
 	"idac-haruka-bot/internal/adapter/repository"
 	"idac-haruka-bot/internal/config"
+	"idac-haruka-bot/internal/domain/service"
 	"idac-haruka-bot/pkg/logger"
+	"idac-haruka-bot/pkg/tracer"
 )
 
 func main() {
@@ -40,10 +43,10 @@ func main() {
 	rankingCfgRepo := repository.NewRankingCfgRepo(dbConn, cfg.DatabaseTablesCfg)
 	carRepo := repository.NewCarRepository(dbConn, cfg.DatabaseTablesCfg)
 	taTimeMetadataRepo := repository.NewTATimeMetadataRepository(dbConn, cfg.DatabaseTablesCfg)
-	cfsStateRepo := repository.NewCfsStateRepository(dbConn, cfg.DatabaseTablesCfg)
 	areaRepo := repository.NewAreaRepository(dbConn, cfg.DatabaseTablesCfg)
 	areaMetadataRepo := repository.NewIDACAreaMetadataRepository(dbConn, cfg.DatabaseTablesCfg)
 	storeLocationRepo := repository.NewAllNetStoreLocationsRepository(dbConn, cfg.DatabaseTablesCfg)
+	obChannelCfgRepo := repository.NewOBChannelConfigRepository(dbConn, cfg.DatabaseTablesCfg)
 
 	// 4. Init Discord Session
 	discordSession, err := discord_handler.NewDiscordSession(&cfg.DiscordCfg)
@@ -55,8 +58,9 @@ func main() {
 	}
 	defer discordSession.CloseSession()
 
-	// 5. Init services
-	// (none yet — add domain services here as features grow)
+	// 5. Init SEGA IDAC client (direct HTTP) + services backing the OB refreshers.
+	segaClient := sega_idac.NewSegaIDACClient(cfg)
+	obSyncService := service.NewOBSyncService()
 
 	cmdHandler := discord_handler.NewHandler(
 		discordSession.Session,
@@ -66,17 +70,54 @@ func main() {
 		rankingCfgRepo,
 		carRepo,
 		taTimeMetadataRepo,
-		cfsStateRepo,
 		areaRepo,
 		areaMetadataRepo,
 		storeLocationRepo,
+		obChannelCfgRepo,
 	)
 	// 6. Register Commands & Event Handlers
 	if err := cmdHandler.RegisterCommands(); err != nil {
 		logger.Error(context.Background(), "failed to register commands", err)
 	}
 
-	// 7. Health server
+	// Notifier abstracts Discord message publishing for the sync services.
+	notifier := discord_handler.NewDiscordNotifier(discordSession.Session)
+
+	// 7.a. Cron Job: Online Battle Popular Cars
+	popularCarsSync := service.NewOBPopularCarsSyncService(cfg.PopularCarsSyncCfg, notifier, obSyncService, carRepo, obChannelCfgRepo, segaClient)
+	go func() {
+		for {
+			// Fresh trace ID per sync run so its logs can be correlated.
+			ctx := tracer.NewContext(context.Background())
+			logger.Info(ctx, "starting OB popular cars sync")
+			obSyncService.SleepUntilNextSync(ctx, cfg.PopularCarsSyncCfg.DowntimeStart, cfg.PopularCarsSyncCfg.DowntimeEnd, cfg.PopularCarsSyncCfg.DowntimeTZ)
+			detectTime, err := popularCarsSync.Sync(ctx)
+			if err != nil {
+				logger.Error(ctx, "scheduled OB popular cars sync failed", err)
+			} else {
+				logger.Info(ctx, fmt.Sprintf("OB popular cars sync detected data at: %s", detectTime))
+			}
+		}
+	}()
+
+	// 7.b. Cron Job: Online Battle Active Players
+	activePlayersSync := service.NewActivePlayerSyncService(notifier, segaClient, areaRepo, obRankingCfgRepo, obSyncService, cfg.ActivePlayersSyncCfg, obChannelCfgRepo)
+	go func() {
+		for {
+			// Fresh trace ID per sync run so its logs can be correlated.
+			ctx := tracer.NewContext(context.Background())
+			logger.Info(ctx, "starting active players SEA sync")
+			obSyncService.SleepUntilNextSync(ctx, cfg.ActivePlayersSyncCfg.DowntimeStart, cfg.ActivePlayersSyncCfg.DowntimeEnd, cfg.ActivePlayersSyncCfg.DowntimeTZ)
+			detectTime, err := activePlayersSync.Sync(ctx)
+			if err != nil {
+				logger.Error(ctx, "scheduled active players sync failed", err)
+			} else {
+				logger.Info(ctx, fmt.Sprintf("active players sync detected data at: %s", detectTime))
+			}
+		}
+	}()
+
+	// 7.c. Health server
 	// The bot is outbound-only (Discord gateway, HTTP, Postgres) and never accepts
 	// inbound traffic. Web-service hosts like Render port-scan the container and
 	// route health checks to an open port, so we expose a tiny HTTP endpoint purely

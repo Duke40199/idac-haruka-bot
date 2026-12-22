@@ -13,7 +13,8 @@ type Config interface {
 	GetDiscordCfg() DiscordConfig
 	GetSegaClientCfg() SegaClientConfig
 	GetAllNetClientCfg() AllNetClientConfig
-	GetMetaSyncCfg() MetaSyncConfig
+	GetSegaIDACGRPCCfg() SegaIDACGRPCConfig
+	GetPopularCarsSyncCfg() PopularCarsSyncConfig
 	GetActivePlayersSyncCfg() ActivePlayersSyncConfig
 }
 
@@ -26,8 +27,11 @@ func (c *AppConfig) GetSegaClientCfg() SegaClientConfig {
 func (c *AppConfig) GetAllNetClientCfg() AllNetClientConfig {
 	return c.AllNetClientConfig
 }
-func (c *AppConfig) GetMetaSyncCfg() MetaSyncConfig {
-	return c.MetaSyncCfg
+func (c *AppConfig) GetSegaIDACGRPCCfg() SegaIDACGRPCConfig {
+	return c.SegaIDACGRPCCfg
+}
+func (c *AppConfig) GetPopularCarsSyncCfg() PopularCarsSyncConfig {
+	return c.PopularCarsSyncCfg
 }
 func (c *AppConfig) GetActivePlayersSyncCfg() ActivePlayersSyncConfig {
 	return c.ActivePlayersSyncCfg
@@ -38,10 +42,18 @@ type AppConfig struct {
 	DiscordCfg           DiscordConfig
 	DatabaseCfg          DatabaseConfig
 	DatabaseTablesCfg    DatabaseTablesConfig
-	MetaSyncCfg          MetaSyncConfig
+	PopularCarsSyncCfg   PopularCarsSyncConfig
 	ActivePlayersSyncCfg ActivePlayersSyncConfig
 	SegaClientCfg        SegaClientConfig
 	AllNetClientConfig   AllNetClientConfig
+	SegaIDACGRPCCfg      SegaIDACGRPCConfig
+}
+
+// SegaIDACGRPCConfig points the bot at a sega-idac-client gRPC server. When Addr
+// is empty the bot talks to SEGA/All.Net directly over HTTP (the default); when
+// set, the IDAC/All.Net clients are backed by that gRPC service instead.
+type SegaIDACGRPCConfig struct {
+	Addr string
 }
 
 type SegaClientConfig struct {
@@ -66,7 +78,7 @@ type AllNetClientConfig struct {
 	EnglishLanguageCode string
 }
 
-type MetaSyncConfig struct {
+type PopularCarsSyncConfig struct {
 	ChannelID       string
 	IntervalMinutes int
 	DowntimeStart   int
@@ -86,7 +98,7 @@ type ActivePlayersSyncConfig struct {
 type DiscordConfig struct {
 	Token                        string
 	BotOwnerID                   string
-	IDACOBMetaCarsChannelID      string
+	IDACOBPopularCarsChannelID   string
 	IDACOBActivePlayersChannelID string
 }
 
@@ -113,6 +125,7 @@ type DatabaseTablesConfig struct {
 	CfgPlayerRanking      string
 	CfsState              string
 	BotCommandGuides      string
+	OBChannelConfig       string
 }
 
 // env getter funcs
@@ -139,7 +152,7 @@ func LoadConfig() (*AppConfig, error) {
 		DiscordCfg: DiscordConfig{
 			Token:                        getEnv("DISCORD_BOT_TOKEN", ""),
 			BotOwnerID:                   getEnv("DISCORD_BOT_OWNER_ID", ""),
-			IDACOBMetaCarsChannelID:      getEnv("DISCORD_OB_META_CARS_CHANNEL_ID", ""),
+			IDACOBPopularCarsChannelID:   getEnv("DISCORD_OB_POPULAR_CARS_CHANNEL_ID", ""),
 			IDACOBActivePlayersChannelID: getEnv("DISCORD_OB_ACTIVE_PLAYERS_CHANNEL_ID", ""),
 		},
 		DatabaseCfg: DatabaseConfig{
@@ -162,6 +175,7 @@ func LoadConfig() (*AppConfig, error) {
 			CfgPlayerRanking:      getEnv("DB_TABLE_CFG_PLAYER_RANKING", "cfg_player_ranking"),
 			CfsState:              getEnv("DB_TABLE_CFS_STATE", "cfs_state"),
 			BotCommandGuides:      getEnv("DB_TABLE_BOT_COMMAND_GUIDES", "bot_command_guides"),
+			OBChannelConfig:       getEnv("DB_TABLE_OB_CHANNEL_CONFIG", "ob_channel_config"),
 		},
 		SegaClientCfg: SegaClientConfig{
 			SegaIDACHost:              getEnv("SEGA_IDAC_HOST", ""),
@@ -172,18 +186,21 @@ func LoadConfig() (*AppConfig, error) {
 			GetTeamRankingUrlPath:     getEnv("SEGA_IDAC_GET_TEAM_RANKING_URL_PATH", ""),
 			GetListPlayerGradeUrlPath: getEnv("SEGA_IDAC_GET_LIST_PLAYER_GRADE_URL_PATH", ""),
 		},
+		SegaIDACGRPCCfg: SegaIDACGRPCConfig{
+			Addr: getEnv("SEGA_IDAC_GRPC_ADDR", ""),
+		},
 		AllNetClientConfig: AllNetClientConfig{
 			AllNetHost:                  getEnv("ALLNET_HOST", ""),
 			GetListStoreLocationURLPath: getEnv("ALLNET_GET_LIST_STORE_LOCATION_URL_PATH", ""),
 			IDACGameCode:                getEnv("ALLNET_IDAC_GAME_CODE", ""),
 			EnglishLanguageCode:         getEnv("ALLNET_EN_LANGUAGE_CODE", ""),
 		},
-		MetaSyncCfg: MetaSyncConfig{
-			ChannelID:       getEnv("DISCORD_OB_META_CARS_CHANNEL_ID", ""),
-			IntervalMinutes: getEnvAsInt("OB_META_CARS_SYNC_INTERVAL_MINUTES", 15),
-			DowntimeStart:   getEnvAsInt("OB_META_CARS_DOWNTIME_START_HOUR", 0),
-			DowntimeEnd:     getEnvAsInt("OB_META_CARS_DOWNTIME_END_HOUR", 0),
-			DowntimeTZ:      getEnv("OB_META_CARS_DOWNTIME_TZ", ""),
+		PopularCarsSyncCfg: PopularCarsSyncConfig{
+			ChannelID:       getEnv("DISCORD_OB_POPULAR_CARS_CHANNEL_ID", ""),
+			IntervalMinutes: getEnvAsInt("OB_POPULAR_CARS_SYNC_INTERVAL_MINUTES", 15),
+			DowntimeStart:   getEnvAsInt("OB_POPULAR_CARS_DOWNTIME_START_HOUR", 0),
+			DowntimeEnd:     getEnvAsInt("OB_POPULAR_CARS_DOWNTIME_END_HOUR", 0),
+			DowntimeTZ:      getEnv("OB_POPULAR_CARS_DOWNTIME_TZ", ""),
 		},
 		ActivePlayersSyncCfg: ActivePlayersSyncConfig{
 			ChannelID:       getEnv("DISCORD_OB_ACTIVE_PLAYERS_CHANNEL_ID", ""),
